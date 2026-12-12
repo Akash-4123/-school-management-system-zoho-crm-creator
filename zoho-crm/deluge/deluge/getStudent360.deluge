@@ -1,0 +1,184 @@
+map getStudent360(string Parent_email)
+{
+	result = Map();
+	// 1. Find the student using Parent Email
+	studentList = zoho.crm.v8.searchRecords("Students","(Parent_Email:equals:" + Parent_email + ")",1,200,Map());
+	if(studentList == null || studentList.size() == 0)
+	{
+		result.put("status","not_found");
+		result.put("message","No student found for this parent email.");
+		return result;
+	}
+	student = studentList.get(0);
+	studentId = student.get("id");
+	// 2. Student Profile
+	profile = Map();
+	profile.put("student_id",student.get("Student_Identifier"));
+	profile.put("student_name",student.get("Name"));
+	profile.put("parent_email",student.get("Parent_Email"));
+	profile.put("section",student.get("Section"));
+	profile.put("class",student.get("Class"));
+	profile.put("academic_year",student.get("Academic_Year"));
+	profile.put("admission_status",student.get("Admission_Status"));
+	profile.put("admission_date",student.get("Admission_Date"));
+	result.put("status","success");
+	result.put("student",profile);
+	// 3. Attendance
+	attendanceList = zoho.crm.v8.searchRecords("Attendance","(Student:equals:" + studentId + ")",1,200,Map());
+	attendanceData = List();
+	presentCount = 0;
+	totalAttendance = 0;
+	if(attendanceList != null)
+	{
+		for each  attendance in attendanceList
+		{
+			attendanceItem = Map();
+			attendanceItem.put("date",attendance.get("Attendance_Date"));
+			attendanceItem.put("status",attendance.get("Status"));
+			attendanceData.add(attendanceItem);
+			totalAttendance = totalAttendance + 1;
+			if(attendance.get("Status") == "Present")
+			{
+				presentCount = presentCount + 1;
+			}
+		}
+	}
+	attendancePercentage = 0;
+	if(totalAttendance > 0)
+	{
+		attendancePercentage = (presentCount * 100.0) / totalAttendance;
+	}
+	attendanceSummary = Map();
+	attendanceSummary.put("total_days",totalAttendance);
+	attendanceSummary.put("present_days",presentCount);
+	attendanceSummary.put("attendance_percentage",attendancePercentage);
+	if(attendancePercentage < 75)
+	{
+		attendanceSummary.put("alert","Attendance below 75%");
+	}
+	else
+	{
+		attendanceSummary.put("alert","Attendance is good");
+	}
+	result.put("attendance_summary",attendanceSummary);
+	result.put("attendance",attendanceData);
+	// 4. Examination Marks
+	marksList = zoho.crm.v8.searchRecords("Marks","(Student:equals:" + studentId + ")",1,200,Map());
+	marksData = List();
+	totalMarks = 0;
+	totalMaximumMarks = 0;
+	if(marksList != null)
+	{
+		for each  mark in marksList
+		{
+			markItem = Map();
+			markItem.put("examination",mark.get("Examination"));
+			markItem.put("subject",mark.get("Subject"));
+			markItem.put("maximum_marks",mark.get("Maximum_Marks"));
+			markItem.put("marks_obtained",mark.get("Marks_Obtained"));
+			markItem.put("grade",mark.get("Grade"));
+			// Calculate percentage directly
+			markPercentage = 0;
+			if(mark.get("Maximum_Marks") != null && mark.get("Marks_Obtained") != null)
+			{
+				maxMark = mark.get("Maximum_Marks").toDecimal();
+				obtainedMark = mark.get("Marks_Obtained").toDecimal();
+				if(maxMark > 0)
+				{
+					markPercentage = (obtainedMark * 100.0) / maxMark;
+				}
+			}
+			markItem.put("percentage",markPercentage);
+			marksData.add(markItem);
+			if(mark.get("Marks_Obtained") != null)
+			{
+				totalMarks = totalMarks + mark.get("Marks_Obtained").toDecimal();
+			}
+			if(mark.get("Maximum_Marks") != null)
+			{
+				totalMaximumMarks = totalMaximumMarks + mark.get("Maximum_Marks").toDecimal();
+			}
+		}
+	}
+	overallPercentage = 0;
+	if(totalMaximumMarks > 0)
+	{
+		overallPercentage = (totalMarks * 100.0) / totalMaximumMarks;
+	}
+	resultSummary = Map();
+	resultSummary.put("total_marks",totalMarks);
+	resultSummary.put("maximum_marks",totalMaximumMarks);
+	resultSummary.put("overall_percentage",overallPercentage);
+	result.put("result_summary",resultSummary);
+	result.put("marks",marksData);
+	// 5. Fees
+	feesList = zoho.crm.v8.searchRecords("Fees","(Student:equals:" + studentId + ")",1,200,Map());
+	feesData = List();
+	totalFees = 0;
+	totalPaid = 0;
+	totalOutstanding = 0;
+	if(feesList != null)
+	{
+		for each  fee in feesList
+		{
+			feeItem = Map();
+			feeItem.put("academic_year",fee.get("Academic_Year"));
+			feeItem.put("total_fees",fee.get("Total_Fees"));
+			feeItem.put("amount_paid",fee.get("Amount_Paid"));
+			feeItem.put("status",fee.get("Status"));
+			feeItem.put("due_date",fee.get("Due_Date"));
+			feeItem.put("outstanding_amount",fee.get("Outstanding_Amount"));
+			feesData.add(feeItem);
+			if(fee.get("Total_Fees") != null)
+			{
+				totalFees = totalFees + fee.get("Total_Fees").toDecimal();
+			}
+			if(fee.get("Amount_Paid") != null)
+			{
+				totalPaid = totalPaid + fee.get("Amount_Paid").toDecimal();
+			}
+			if(fee.get("Outstanding_Amount") != null)
+			{
+				totalOutstanding = totalOutstanding + fee.get("Outstanding_Amount").toDecimal();
+			}
+		}
+	}
+	feeSummary = Map();
+	feeSummary.put("total_fees",totalFees);
+	feeSummary.put("amount_paid",totalPaid);
+	feeSummary.put("outstanding_amount",totalOutstanding);
+	if(totalOutstanding <= 0)
+	{
+		feeSummary.put("status","Paid");
+	}
+	else if(totalPaid > 0)
+	{
+		feeSummary.put("status","Partially Paid");
+	}
+	else
+	{
+		feeSummary.put("status","Pending");
+	}
+	result.put("fee_summary",feeSummary);
+	result.put("fees",feesData);
+	// 6. Payment History
+	paymentsList = zoho.crm.v8.searchRecords("Payments","(Student:equals:" + studentId + ")",1,200,Map());
+	paymentsData = List();
+	if(paymentsList != null)
+	{
+		for each  payment in paymentsList
+		{
+			paymentItem = Map();
+			paymentItem.put("academic_year",payment.get("Academic_Year"));
+			paymentItem.put("payment_date",payment.get("Payment_Date"));
+			paymentItem.put("amount",payment.get("Amount"));
+			paymentItem.put("payment_mode",payment.get("Payment_Mode"));
+			paymentItem.put("transaction_id",payment.get("Transaction_ID"));
+			paymentsData.add(paymentItem);
+		}
+	}
+	result.put("payments",paymentsData);
+	// 7. Final response
+	result.put("message","Student 360 data fetched successfully.");
+	return result;
+}
